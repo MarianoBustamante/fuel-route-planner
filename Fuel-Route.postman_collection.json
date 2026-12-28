@@ -1,0 +1,141 @@
+{
+  "info": {
+    "name": "Fuel Route Planner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Los Angeles to Dallas",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/plan/?start=Los%20Angeles%2C%20CA&finish=Dallas%2C%20TX",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "plan",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Los Angeles, CA"
+            },
+            {
+              "key": "finish",
+              "value": "Dallas, TX"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Expected response body', () => {",
+              "  pm.expect(pm.response.json().fuel.stops.length).to.be.above(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Boston to New York",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/plan/?start=Boston%2C%20MA&finish=New%20York%2C%20NY",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "plan",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Boston, MA"
+            },
+            {
+              "key": "finish",
+              "value": "New York, NY"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Expected response body', () => {",
+              "  pm.expect(pm.response.json().fuel.stops).to.have.lengthOf(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing state",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/plan/?start=Boston&finish=New%20York%2C%20NY",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "plan",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Boston"
+            },
+            {
+              "key": "finish",
+              "value": "New York, NY"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Returns HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test('Expected response body', () => {",
+              "  pm.expect(pm.response.json().error.code).to.eql('invalid_location');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
