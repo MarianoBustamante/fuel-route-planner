@@ -49,6 +49,8 @@ def measure(start, finish):
 def find_candidates(route, stations):
     if route.distance_miles <= 0:
         return []
+    # Agrupamos las estaciones por celdas para revisar sólo las cercanas a cada
+    # segmento. Así evitamos cruzar todos los segmentos con todo el catálogo.
     grid = defaultdict(list)
     for station in stations:
         lon, lat = station.place.coordinates
@@ -57,6 +59,8 @@ def find_candidates(route, stations):
     segments = list(zip(route.coordinates, route.coordinates[1:]))
     edge_miles = route.edge_miles
     if len(edge_miles) != len(segments):
+        # Si las distancias no coinciden con la geometría, repartimos el total
+        # de OSRM en proporción a la longitud aproximada de cada segmento.
         edge_miles = [(dx ** 2 + dy ** 2) ** 0.5 for dx, dy in (measure(a, b) for a, b in segments)]
     total = sum(edge_miles)
     if total <= 0:
@@ -80,6 +84,8 @@ def find_candidates(route, stations):
                                floor((max(start[1], finish[1]) + lat_padding) / GRID_DEGREES) + 1):
                     for station in grid.get((wrapped_x, y), ()):
                         sx, sy = measure(start, station.place.coordinates)
+                        # La proyección nos da la altura de la estación en la ruta.
+                        # El desvío real hasta el surtidor queda fuera de este cálculo.
                         fraction = max(0.0, min(1.0, (sx * dx + sy * dy) / length_squared))
                         offset = ((sx - dx * fraction) ** 2 + (sy - dy * fraction) ** 2) ** 0.5
                         previous = closest.get(station)
@@ -92,11 +98,11 @@ def find_candidates(route, stations):
 
 
 def optimize(candidates, distance_miles):
-    # A strictly cheaper reachable stop limits the current purchase. Otherwise
-    # buy enough for the full range or the destination, whichever comes first.
     positions = [Decimal(str(candidate.mile)) for candidate in candidates]
     destination = Decimal(str(distance_miles))
     prices = [candidate.station.price for candidate in candidates]
+    # Recorremos los precios desde el final con una pila. Cada parada entra y
+    # sale como máximo una vez, así que encontrar la próxima más barata es O(n).
     next_cheaper = [len(prices)] * len(prices)
     stack = []
     for index in reversed(range(len(prices))):
@@ -108,12 +114,17 @@ def optimize(candidates, distance_miles):
 
     previous = Decimal(0)
     capacity_miles = CAPACITY * MPG
+    # Si hay un hueco de más de 500 millas entre dos puntos consecutivos,
+    # ni saliendo con el tanque lleno se puede cruzar ese tramo.
     for position in [*positions, destination]:
         if position - previous > capacity_miles + EPSILON:
             raise InsufficientCoverage(float(previous), float(position))
         previous = position
 
     purchases = []
+    # Si llegás a una parada más barata, comprá acá sólo lo que haga falta
+    # para alcanzarla. Si queda fuera de alcance, cargá hasta el límite del
+    # tanque o hasta el destino. Los galones que ya tenés se descuentan.
     remaining = CAPACITY
     previous = Decimal(0)
     for index, (candidate, position) in enumerate(zip(candidates, positions)):
@@ -130,6 +141,7 @@ def optimize(candidates, distance_miles):
 
 
 def origin_price(start, stations):
-    # Use the nearest priced city as a valuation proxy for the fuel on board.
+    # Estimamos el valor del combustible del tanque inicial con el precio de la
+    # ciudad más cercana al origen para la que tenemos un precio en el CSV.
     return min(stations, key=lambda station: sum(component ** 2 for component in
                                                 measure(start.coordinates, station.place.coordinates)))

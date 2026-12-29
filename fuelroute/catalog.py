@@ -34,6 +34,8 @@ def normalize(value):
 
 @lru_cache(maxsize=1)
 def places():
+    # El catálogo del Census se lee una vez por proceso. Con la clave
+    # (ciudad normalizada, estado) resolvemos los extremos sin llamar a una API.
     result = defaultdict(list)
     with ZipFile(settings.BASE_DIR / "data/census-places.zip") as archive:
         with TextIOWrapper(archive.open(archive.namelist()[0]), encoding="utf-8-sig") as stream:
@@ -46,6 +48,7 @@ def places():
                               r"unified government(?: \(balance\))?|urban county government(?: \(balance\))?|"
                               r"city \(balance\)|city|town|village|borough|municipality|CDP)$", "", row["NAME"])
                 place = Place(name, row["USPS"], (float(row["INTPTLONG"]), float(row["INTPTLAT"])))
+                # Guardamos también el nombre oficial para distinguir lugares ambiguos.
                 for key in {normalize(name), normalize(row["NAME"])}:
                     result[key, place.state].append(place)
     return result
@@ -79,12 +82,16 @@ def stations():
             except (InvalidOperation, TypeError):
                 invalid += 1
                 continue
+            # El CSV trae la dirección, pero no coordenadas. Usamos el punto de
+            # referencia de la ciudad y contamos las filas sin una coincidencia única.
             candidates = places().get((normalize(row["City"]), row["State"].strip().upper()), ())
             if len(candidates) != 1:
                 unmatched += 1
                 continue
             place = candidates[0]
             station = Station(row["OPIS Truckstop ID"], row["Truckstop Name"], row["Address"], place, price)
+            # Las estaciones de una misma ciudad comparten posición en este modelo.
+            # Por eso alcanza con guardar la más barata, junto con su dirección real.
             previous = cheapest.get(place)
             if previous is None or (price, station.identifier, station.name) < (previous.price, previous.identifier, previous.name):
                 cheapest[place] = station

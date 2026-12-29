@@ -35,6 +35,8 @@ METERS_PER_MILE = 1609.344
 def get_route(start, finish):
     global _last_request
     coordinates = ";".join(f"{lon:.6f},{lat:.6f}" for lon, lat in (start, finish))
+    # Pedimos la geometría completa y las distancias por segmento en la misma
+    # consulta. Una ruta en caché se devuelve sin consultar de nuevo a OSRM.
     query = urlencode({"geometries": "geojson", "overview": "full", "annotations": "distance",
                        "generate_hints": "false", "radiuses": "5000;5000"})
     url = f"{settings.OSRM_BASE_URL}/route/v1/driving/{coordinates}?{query}"
@@ -44,6 +46,8 @@ def get_route(start, finish):
         return result
 
     with _request_lock:
+        # Otro pedido pudo haber guardado la ruta mientras esperábamos el bloqueo.
+        # Si todavía falta, dejamos pasar al menos un segundo entre consultas del proceso.
         result = cache.get(key)
         if result is not None:
             return result
@@ -68,6 +72,7 @@ def get_route(start, finish):
             raise RouteNotFound("No drivable route was found between these locations.")
         try:
             route = payload["routes"][0]
+            # OSRM usa metros; el planificador trabaja en millas para aplicar la autonomía.
             result = Route(
                 route["geometry"]["coordinates"],
                 [distance / METERS_PER_MILE for leg in route["legs"] for distance in leg["annotation"]["distance"]],

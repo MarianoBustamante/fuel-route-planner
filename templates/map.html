@@ -78,6 +78,7 @@
       results.hidden = true;
       if (layer) { layer.remove(); layer = undefined; }
       const query = new URLSearchParams(new FormData(form));
+      // La vista usa la misma API que probamos con Postman. Leaflet sólo dibuja la respuesta.
       const apiUrl = "{% url 'plan' %}?" + query;
       try {
         const response = await fetch(apiUrl);

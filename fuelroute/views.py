@@ -45,6 +45,7 @@ def plan(request):
     except RoutingError as exc:
         return error("routing_unavailable", str(exc), 502)
 
+    # Si el viaje entra en el tanque inicial, podemos saltear la búsqueda de estaciones.
     candidates = find_candidates(route, inventory) if route.distance_miles > RANGE_MILES else []
     try:
         purchases = optimize(candidates, route.distance_miles)
@@ -69,12 +70,15 @@ def plan(request):
             "gallons": round(float(purchase.gallons), 4),
             "cost_usd": str(purchase.cost),
         })
+    # Mostramos por separado cuánto se paga en el camino y cuánto cuesta toda
+    # la nafta consumida, incluida la que ya estaba en el tanque al salir.
     gallons_used = Decimal(str(route.distance_miles)) / MPG
     reference = origin_price(start, inventory)
     starting_fuel_cost = money(min(CAPACITY, gallons_used) * reference.price)
     fuel_spend = sum((purchase.cost for purchase in purchases), Decimal("0.00"))
     start_label = f"{start.name}, {start.state}"
     finish_label = f"{finish.name}, {finish.state}"
+    # El mapa usa este mismo GeoJSON para dibujar la línea y los marcadores.
     features = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": route.coordinates},
                  "properties": {"kind": "route"}}]
     features.extend([point(route.coordinates[0], kind="start", label=start_label),
