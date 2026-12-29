@@ -32,7 +32,7 @@ Invalid locations return HTTP 400. Unroutable pairs and gaps that exceed the fue
 ## Design
 
 - Origin and destination resolve locally using Census place coordinates. The fuel CSV has street addresses but no coordinates. The importer keeps the lowest-priced row per uniquely matched city and reports unmatched and invalid rows. Fuel markers represent Census city centers and the response retains each selected truck stop's street address.
-- One OSRM Directions request returns route geometry, length and segment distances on a cache miss. Routes are cached for one hour. The public service is limited to one outbound request per second per app process. Basemap tiles load in the browser. Set `OSRM_BASE_URL` to a dedicated OSRM instance for production.
+- One OSRM Directions request returns route geometry, length and segment distances on a cache miss. Routes are cached for one hour. The public service is limited to one outbound request per second per app process. The browser loads the Natural Earth vector basemap and Leaflet from Django. Set `OSRM_BASE_URL` to a dedicated OSRM instance for production.
 - A spatial grid limits station projection to nearby cells. A city center can become a candidate when its projection is within five miles of the route. OSRM edge distances give candidates their mile markers.
 - The vehicle starts with 50 gallons, gets 10 mpg and can cover up to 500 miles per tank. A greedy pass buys enough to reach the next cheaper candidate if it is in range. Otherwise it fills the tank or buys only enough to reach the destination. A monotonic stack finds the next cheaper candidate in a single pass. Extra gallons before reachable cheaper fuel would cost more. When cheaper fuel is out of reach, buying earlier is at least as cheap as buying at the intervening stops. This minimizes purchases on the fixed route under the model. Starting fuel used is valued at the price in the nearest priced city.
 - Station access detours and live prices are outside the model. The range limit uses base-route miles and the marker locates the city. Use the CSV address to locate the actual pump.
@@ -46,3 +46,5 @@ Run `python manage.py test` for offline tests of the optimizer, range boundary, 
 - [FOSSGIS routing service and usage policy](https://routing.openstreetmap.de/about.html)
 - [2026 U.S. Census Gazetteer Files](https://www.census.gov/geographies/reference-files/2026/geo/gazetter-file.html)
 - [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
+- [Natural Earth](https://www.naturalearthdata.com/) provides the public-domain country, state and lake geometry.
+- [Leaflet](https://leafletjs.com/) 1.9.4 renders the map. Its license is included in `map_assets/LEAFLET-LICENSE.txt`.

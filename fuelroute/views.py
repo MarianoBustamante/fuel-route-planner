@@ -2,7 +2,8 @@ from decimal import Decimal
 from time import perf_counter
 from urllib.parse import urlencode
 
-from django.http import JsonResponse
+from django.conf import settings
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import render
 from django.urls import path, reverse
 from django.views.decorators.http import require_GET
@@ -123,4 +124,31 @@ def map_view(request):
     return render(request, "map.html")
 
 
-urlpatterns = [path("", map_view, name="map"), path("api/v1/plan/", plan, name="plan")]
+MAP_ASSETS = {
+    "basemap.geojson": "application/geo+json",
+    "leaflet.css": "text/css",
+    "leaflet.js": "text/javascript",
+    "images/layers.png": "image/png",
+    "images/layers-2x.png": "image/png",
+    "images/marker-icon.png": "image/png",
+    "images/marker-icon-2x.png": "image/png",
+    "images/marker-shadow.png": "image/png",
+}
+
+
+@require_GET
+def map_asset(request, filename):
+    # El cliente recibe sólo los archivos del mapa que están versionados acá.
+    if filename not in MAP_ASSETS:
+        raise Http404
+    asset = settings.BASE_DIR / "map_assets" / filename
+    response = FileResponse(asset.open("rb"), content_type=MAP_ASSETS[filename])
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+urlpatterns = [
+    path("", map_view, name="map"),
+    path("api/v1/plan/", plan, name="plan"),
+    path("map-assets/<path:filename>", map_asset, name="map-asset"),
+]

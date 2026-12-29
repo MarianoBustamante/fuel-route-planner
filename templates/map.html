@@ -14,22 +14,24 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="{% url 'map-asset' 'leaflet.css' %}">
+  <script defer src="{% url 'map-asset' 'leaflet.js' %}"></script>
   <style>
     :root {
       color-scheme: light;
       --background: #f1f4f1; --panel: #fff; --surface: #f6f8f6; --text: #152a25; --muted: #50635d;
       --line: #d8e1db; --accent: #006a52; --strong: #005640; --soft: #e1f3e9; --on-accent: #fff;
       --fuel: #a64512; --fuel-soft: #fff0e4; --error: #a32832; --shadow: 0 12px 32px #233d2d0a;
-      --route: #00795e; --map-background: #e4ece7;
+      --route: #00795e; --map-background: #d8e9ed; --map-land: #f0f2e8;
+      --map-border: #a4b7ab; --map-label: #536a61;
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
       --background: #101916; --panel: #192522; --surface: #1e2d28; --text: #edf7f0; --muted: #b0c1b8;
       --line: #344840; --accent: #82e7bd; --strong: #a9f3d4; --soft: #233b31; --on-accent: #102a21;
       --fuel: #ffc48e; --fuel-soft: #442d20; --error: #ffacaf; --shadow: 0 12px 32px #0003;
-      --route: #6df0ba; --map-background: #1c302a;
+      --route: #6df0ba; --map-background: #1a343a; --map-land: #293e35;
+      --map-border: #536c60; --map-label: #b8c7ad;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -75,7 +77,11 @@
     .legend { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .73rem; }
     .legend span { display: inline-flex; align-items: center; gap: 5px; }
     #map { width: 100%; height: clamp(405px, 55vh, 650px); background: var(--map-background); }
-    [data-theme="dark"] .leaflet-tile-pane { filter: brightness(.68) saturate(.62) hue-rotate(12deg); }
+    .basemap-countries { fill: var(--map-land); stroke: var(--map-border); }
+    .basemap-states { stroke: var(--map-border); }
+    .basemap-lakes { fill: var(--map-background); stroke: var(--map-border); }
+    .state-label { color: var(--map-label); font: 800 10px Manrope, sans-serif; text-align: center; letter-spacing: .06em; }
+    #basemap-note { color: var(--muted); font-size: .8rem; padding: 6px 16px; }
     #map .leaflet-control-attribution { background: var(--panel); color: var(--muted); }
     #map .leaflet-control-attribution a { color: var(--accent); }
     .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); }
@@ -160,6 +166,7 @@
           </div>
         </div>
         <div id="map" role="region" aria-label="Driving route and approximate fuel stops"></div>
+        <p id="basemap-note" hidden>Base map unavailable. The route and fuel stops are still shown.</p>
         <div class="metrics" id="metrics" hidden>
           <div class="metric"><span>Driving distance</span><strong id="distance"></strong><span id="duration"></span></div>
           <div class="metric"><span>Paid en route</span><strong id="spent"></strong><span id="gallons"></span></div>
@@ -202,13 +209,41 @@
       let layer;
       let routeLine;
       if (window.L) {
-        map = L.map("map", {scrollWheelZoom: false}).setView([38, -97], 4);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | OSRM / FOSSGIS'
-        }).addTo(map);
+        map = L.map("map", {scrollWheelZoom: false, minZoom: 2, maxZoom: 13}).setView([38, -97], 4);
+        map.attributionControl.addAttribution('OSRM / FOSSGIS · &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
+        loadBasemap(map);
       } else {
         document.querySelector("#map").textContent = "Map library unavailable.";
+      }
+
+      async function loadBasemap(map) {
+        // El fondo se sirve desde Django. La consulta de rutas sigue yendo a OSRM.
+        const pane = map.createPane("basemap");
+        pane.style.zIndex = "250";
+        pane.style.pointerEvents = "none";
+        try {
+          const response = await fetch("{% url 'map-asset' 'basemap.geojson' %}");
+          if (!response.ok) throw new Error("Base map unavailable");
+          const basemap = await response.json();
+          L.geoJSON(basemap, {
+            pane: "basemap",
+            interactive: false,
+            style: feature => ({
+              className: "basemap-" + feature.properties.kind,
+              weight: 1, opacity: .9, fillOpacity: feature.properties.kind === "states" ? 0 : 1
+            }),
+            pointToLayer: (feature, coordinates) => L.marker(coordinates, {
+              pane: "basemap", interactive: false, keyboard: false,
+              icon: L.divIcon({
+                className: "state-label", html: text("span", "", feature.properties.name),
+                iconSize: [26, 13], iconAnchor: [13, 6]
+              })
+            })
+          }).addTo(map);
+          map.attributionControl.addAttribution('<a href="https://www.naturalearthdata.com/">Natural Earth</a>');
+        } catch {
+          document.querySelector("#basemap-note").hidden = false;
+        }
       }
 
       function routeColor() {
